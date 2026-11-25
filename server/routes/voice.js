@@ -1,3 +1,4 @@
+const { checkSchedule } = require('../services/scheduleConflicts');
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
@@ -44,7 +45,6 @@ router.post('/recognize', voiceLimiter, upload.single('audio'), async (req, res)
     }
 
     const audioPath = req.file.path;
-    const userId = req.user.id;
 
     // Step 1: ASR - speech to text
     let transcript;
@@ -77,8 +77,20 @@ router.post('/recognize', voiceLimiter, upload.single('audio'), async (req, res)
     }
     intentResult.rawTranscript = transcript;
 
+    await finishRecognition(req, res, intentResult, transcript);
+  } catch (err) {
+    console.error('Voice recognize error:', err);
+    res.status(500).json({ success: false, message: '处理请求时出错，请稍后重试' });
+  }
+});
+
+// Keep the parsed command briefly so confirming never re-runs speech recognition.
+const pending = new Map();
+
+async function finishRecognition(req, res, intentResult, transcript) {
+  try {
     // Step 3: Execute based on intent
-    const result = await executeIntent(userId, intentResult);
+    const result = await executeIntent(req.user.id, intentResult, req.get('X-Schedule-Confirmation'));
 
     res.json({
       success: true,
@@ -99,9 +111,22 @@ router.post('/recognize', voiceLimiter, upload.single('audio'), async (req, res)
       },
     });
   } catch (err) {
-    console.error('Voice recognize error:', err);
-    res.status(500).json({ success: false, message: '处理请求时出错，请稍后重试' });
+    if (!err.scheduleConflict) throw err;
+    const key = require('node:crypto').randomUUID();
+    pending.set(key, { userId: req.user.id, intentResult, transcript });
+    setTimeout(() => pending.delete(key), 300000).unref();
+    res.status(409).json({ ...err.scheduleConflict, voiceKey: key });
   }
+}
+
+router.post('/confirm-schedule', async (req, res, next) => {
+  const command = pending.get(req.body.key);
+  if (!command || command.userId !== req.user.id) {
+    return res.status(410).json({ message: '语音确认已过期，请重新录音' });
+  }
+  pending.delete(req.body.key);
+  try { await finishRecognition(req, res, command.intentResult, command.transcript); }
+  catch (err) { next(err); }
 });
 
 // POST /api/voice/resolve-contact - Continue a voice add flow after user chooses a contact.
@@ -119,7 +144,7 @@ router.post('/resolve-contact', async (req, res) => {
       ...pendingIntent,
       resolvedContactId: Number(contactId),
       resolvedContact: contacts[0],
-    });
+    }, req.get('X-Schedule-Confirmation'));
     res.json({
       success: true,
       message: result.message,
@@ -131,6 +156,7 @@ router.post('/resolve-contact', async (req, res) => {
       },
     });
   } catch (err) {
+    if (err.scheduleConflict) return res.status(409).json(err.scheduleConflict);
     console.error('Resolve contact error:', err);
     res.status(500).json({ success: false, message: '联系人绑定失败' });
   }
@@ -139,7 +165,7 @@ router.post('/resolve-contact', async (req, res) => {
 /**
  * Execute business logic based on parsed intent.
  */
-async function executeIntent(userId, intentResult) {
+async function executeIntent(userId, intentResult, confirmation) {
   const { intent, queryKeywords, queryDate } = intentResult;
   const events = intentResult.events || [];
 
@@ -174,6 +200,7 @@ async function executeIntent(userId, intentResult) {
       }
       const eventType = normalizeEventType(intentResult.eventType || events[0]?.eventType || inferEventType(events[0]?.title || ''));
 
+      await checkSchedule(pool, userId, events, confirmation);
       const insertedIds = [];
       const insertedEvents = [];
       for (const ev of events) {
@@ -362,6 +389,7 @@ async function executeIntent(userId, intentResult) {
             String(newEndDt.getMinutes()).padStart(2, '0') + ':00';
         }
 
+        await checkSchedule(pool, userId, [{ title: newTitle, startTime: finalStart, endTime: finalEnd }], confirmation, ev.id);
         console.log('[Voice] MODIFY - final:', { newTitle, finalDate, finalTime, finalStart, finalEnd });
 
         await pool.query(

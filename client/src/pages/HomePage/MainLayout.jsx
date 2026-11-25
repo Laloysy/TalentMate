@@ -132,7 +132,7 @@ function MainLayout() {
                 onSelect={openTimeline}
               />
             )}
-            {workspaceMode === 'timeline' && <TimelinePanel contact={selectedContact} />}
+            {workspaceMode === 'timeline' && <TimelinePanel contact={selectedContact} onRefresh={() => { refreshEvents(); refreshTodayEvents(); refreshHeatmap(); }} />}
           </div>
         </div>
 

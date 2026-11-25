@@ -1,3 +1,4 @@
+import { exportCalendar } from '../../utils/exportCalendar';
 import React, { useMemo, useState } from 'react';
 import { Calendar, Segmented, DatePicker, Modal, Form, Input, InputNumber, Button, message, Popconfirm, Select, Tag } from 'antd';
 import { LeftOutlined, RightOutlined, PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
@@ -108,7 +109,7 @@ function CalendarPanel({ events, contacts = [], selectedDate, onDateChange, view
       onRefresh?.();
     } catch (err) {
       if (err.errorFields) return; // form validation
-      message.error('操作失败');
+      message.error(err.response?.data?.message || '操作失败');
     } finally {
       setSubmitting(false);
     }
@@ -212,6 +213,7 @@ function CalendarPanel({ events, contacts = [], selectedDate, onDateChange, view
                             <button onClick={() => setMailPreview({ open: true, event: ev, contact: findContact(contacts, ev) })} className="text-slate-400 hover:text-slate-700 border border-slate-100 bg-white rounded-md cursor-pointer px-2 py-0.5 text-xs">邮件</button>
                           )}
                           <button onClick={() => openEdit(ev)} className="text-gray-300 hover:text-indigo-500 border-0 bg-transparent cursor-pointer p-0.5"><EditOutlined className="text-xs" /></button>
+                          <button type="button" className="text-xs text-blue-600" onClick={() => exportCalendar(ev)}>导出日历</button>
                           <Popconfirm title="确认删除？" onConfirm={() => handleDelete(ev.id)} okText="删除" cancelText="取消">
                             <button className="text-gray-300 hover:text-red-400 border-0 bg-transparent cursor-pointer p-0.5"><DeleteOutlined className="text-xs" /></button>
                           </Popconfirm>
@@ -354,6 +356,7 @@ function CalendarPanel({ events, contacts = [], selectedDate, onDateChange, view
                       <button onClick={() => setMailPreview({ open: true, event: ev, contact: findContact(contacts, ev) })} className="text-slate-400 hover:text-slate-700 border border-slate-100 bg-white rounded-md cursor-pointer px-2 py-0.5 text-xs">邮件</button>
                     )}
                     <button onClick={() => { openEdit(ev); setDayModalOpen(false); }} className="text-gray-300 hover:text-indigo-500 border-0 bg-transparent cursor-pointer p-0.5"><EditOutlined className="text-xs" /></button>
+                    <button type="button" className="text-xs text-blue-600" onClick={() => exportCalendar(ev)}>导出日历</button>
                     <Popconfirm title="确认删除？" onConfirm={() => handleDelete(ev.id)} okText="删除" cancelText="取消">
                       <button className="text-gray-300 hover:text-red-400 border-0 bg-transparent cursor-pointer p-0.5"><DeleteOutlined className="text-xs" /></button>
                     </Popconfirm>

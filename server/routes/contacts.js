@@ -1,3 +1,4 @@
+const { checkSchedule } = require('../services/scheduleConflicts');
 const express = require('express');
 const pool = require('../db');
 const authMiddleware = require('../middleware/auth');
@@ -136,6 +137,50 @@ router.post('/:id/check-in', async (req, res) => {
   }
 });
 
+router.post('/:id/followups', async (req, res, next) => {
+  const { summary, nextStep, startTime } = req.body;
+  if (typeof summary !== 'string' || !summary.trim() || summary.length > 2000 ||
+      typeof nextStep !== 'string' || !nextStep.trim() || nextStep.length > 150) {
+    return res.status(400).json({ message: '请填写聊天内容和下一步' });
+  }
+  if (startTime && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(startTime)) {
+    return res.status(400).json({ message: '跟进时间格式有误' });
+  }
+  let conn;
+  try {
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const userId = req.user.id;
+    const contactId = req.params.id;
+    const [contacts] = await conn.query(
+      "SELECT id FROM contacts WHERE id=? AND user_id=? FOR UPDATE",
+      [contactId, userId]);
+    if (!contacts.length) {
+      await conn.rollback();
+      return res.status(404).json({ message: '联系人不存在' });
+    }
+    let eventId = null;
+    if (startTime) {
+      const title = nextStep.trim();
+      await checkSchedule(conn, userId, [{ title, startTime }], req.get('X-Schedule-Confirmation'));
+      const [result] = await conn.query(
+        "INSERT INTO events (user_id,contact_id,title,start_time,event_type) VALUES (?,?,?,?,'catch_up')",
+        [userId, contactId, title, startTime]);
+      eventId = result.insertId;
+    }
+    await logInteraction(conn, { userId, contactId, eventId, actionType: 'contact_record',
+      title: '联系记录', detail: summary.trim() + '\n下一步：' + nextStep.trim() });
+    await conn.commit();
+    res.status(201).json({ success: true, eventId });
+  } catch (err) {
+    if (conn) await conn.rollback();
+    if (err.scheduleConflict) return res.status(409).json(err.scheduleConflict);
+    next(err);
+  } finally {
+    conn?.release();
+  }
+});
+
 router.get('/:id/timeline', async (req, res) => {
   try {
     const contactId = req.params.id;
@@ -167,6 +212,7 @@ router.get('/:id/timeline', async (req, res) => {
          AND NOT EXISTS (
            SELECT 1 FROM interaction_logs l
            WHERE l.event_id = events.id AND l.user_id = events.user_id
+             AND l.action_type <> 'contact_record'
          )
        ORDER BY start_time DESC`,
       [req.user.id, contactId]

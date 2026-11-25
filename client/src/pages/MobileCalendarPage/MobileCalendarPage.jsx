@@ -1,3 +1,4 @@
+import { exportCalendar } from '../../utils/exportCalendar';
 import React from 'react';
 import {
   DatePicker, Drawer, Form, Input, InputNumber, Select, Button,
@@ -169,7 +170,7 @@ function MobileCalendarPage() {
       }
     } catch (err) {
       if (err?.errorFields) return; // 表单校验失败
-      message.error('保存失败，请重试');
+      message.error(err.response?.data?.message || '保存失败，请重试');
     } finally {
       submitLockRef.current = false;
       setSubmitting(false);
@@ -557,13 +558,15 @@ function EventCard({ event, onEdit, onDelete, onMail, compact }) {
             menu={{
               items: [
                 { key: 'edit', label: '编辑' },
+                { key: 'ics', label: '导出日历 (.ics)' },
                 ...(event.contact_id ? [{ key: 'mail', label: '邮件草稿' }] : []),
                 { type: 'divider' },
                 { key: 'delete', label: '删除', danger: true },
               ],
               onClick: ({ key, domEvent }) => {
                 domEvent?.stopPropagation?.();
-                if (key === 'edit') onEdit();
+                if (key === 'ics') exportCalendar(event);
+                else if (key === 'edit') onEdit();
                 else if (key === 'mail') onMail();
                 else if (key === 'delete') {
                   Modal.confirm({

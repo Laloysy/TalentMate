@@ -1,3 +1,4 @@
+import FollowupCard from '../../components/FollowupCard';
 import React from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
@@ -15,7 +16,8 @@ import ContactActionBar from '../../components/ContactActionBar';
 const CONTACT_TYPES = CONTACT_TYPE_OPTIONS;
 
 const TIMELINE_LABEL = {
-  event_created: '日程',
+  contact_record: '联系记录',
+    event_created: '日程',
   event_updated: '更新',
   event_cancelled: '已取消',
   mail_draft: '邮件草稿',
@@ -66,6 +68,7 @@ function MobileContactDetailPage() {
     [heatmap, contactId],
   );
 
+  const [revision, reload] = React.useReducer(n => n + 1, 0);
   React.useEffect(() => {
     if (!contactId) return;
     setLoadingTimeline(true);
@@ -73,7 +76,7 @@ function MobileContactDetailPage() {
       .then((resp) => setTimeline(resp.data.data))
       .catch(() => setTimeline(null))
       .finally(() => setLoadingTimeline(false));
-  }, [contactId]);
+  }, [contactId, revision]);
 
   const merged = React.useMemo(() => {
     const logs = timeline?.logs || [];
@@ -247,6 +250,7 @@ function MobileContactDetailPage() {
           />
         </section>
 
+        <FollowupCard key={contactId} contact={contact} onSaved={() => { reload(); refreshEvents(); refreshTodayEvents(); refreshHeatmap(); }} />
         {/* 关系状态 */}
         <section className="bg-white rounded-2xl p-4 shadow-sm border border-white">
           <h3 className="text-sm font-semibold text-slate-800 mb-2">关系状态</h3>
@@ -301,7 +305,7 @@ function MobileContactDetailPage() {
                     {dayjs(item.occurred_at).format('YYYY年M月D日 HH:mm')}
                   </p>
                   {item.detail && (
-                    <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">{item.detail}</p>
+                    <p className="whitespace-pre-line text-xs text-slate-500 mt-1.5 leading-relaxed">{item.detail}</p>
                   )}
                 </div>
               ))}

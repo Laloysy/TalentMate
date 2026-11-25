@@ -152,7 +152,7 @@ function ChatPanel({ messages, onVoiceResult, username, onLogout, onRefresh, onC
       onRefresh?.();
       onContactsRefresh?.();
     } catch (err) {
-      message.error('语音识别失败，请重试');
+      message.error(err.response?.data?.message || '语音识别失败，请重试');
     } finally {
       setLoading(false);
     }
@@ -175,8 +175,8 @@ function ChatPanel({ messages, onVoiceResult, username, onLogout, onRefresh, onC
       });
       onRefresh?.();
       onContactsRefresh?.();
-    } catch {
-      message.error('绑定联系人失败');
+    } catch (err) {
+      message.error(err.response?.data?.message || '绑定联系人失败');
     } finally {
       setLoading(false);
     }

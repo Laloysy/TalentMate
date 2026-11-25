@@ -1,3 +1,4 @@
+const { checkSchedule } = require('../services/scheduleConflicts');
 const express = require('express');
 const pool = require('../db'); // to be created
 const authMiddleware = require('../middleware/auth');
@@ -118,6 +119,7 @@ router.post('/', async (req, res) => {
     // BUG-003：用户把「提前提醒」设成 0 分钟时，`reminder || 10` 会把 0 当成空值改存 10。
     const reminderValue = normalizeReminder(reminder, DEFAULT_REMINDER);
 
+    await checkSchedule(pool, req.user.id, [{ title, startTime, endTime }], req.get('X-Schedule-Confirmation'));
     const [result] = await pool.query(
       `INSERT INTO events
        (user_id, title, start_time, end_time, reminder, contact_id, event_type, mail_status, mail_subject, mail_body_override)
@@ -154,6 +156,7 @@ router.post('/', async (req, res) => {
       data: { id: result.insertId },
     });
   } catch (err) {
+    if (err.scheduleConflict) return res.status(409).json(err.scheduleConflict);
     console.error('Create event error:', err);
     res.status(500).json({ success: false, message: '创建事件失败' });
   }
@@ -203,6 +206,10 @@ router.put('/:id', async (req, res) => {
     // Generate intelligent feedback message (same logic as voice.js)
     const titleChanged = title !== undefined && title !== ev.title;
     const timeChanged = (startTime !== undefined && startTime !== null) || (endTime !== undefined);
+    if (timeChanged) {
+      await checkSchedule(pool, req.user.id, [{ title: newTitle, startTime: newStart, endTime: newEnd }],
+        req.get('X-Schedule-Confirmation'), ev.id);
+    }
     const startFmt = newStart ? new Date(newStart).toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'}) : '';
     const endFmt = newEnd ? new Date(newEnd).toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'}) : '';
     let msg = '事件更新成功';
@@ -259,6 +266,7 @@ router.put('/:id', async (req, res) => {
     );
     res.json({ success: true, message: msg, data: updatedRows[0] });
   } catch (err) {
+    if (err.scheduleConflict) return res.status(409).json(err.scheduleConflict);
     console.error('Update event error:', err);
     res.status(500).json({ success: false, message: '更新事件失败' });
   }

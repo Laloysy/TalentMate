@@ -22,7 +22,7 @@ const CIRCLE_BASE = {
 };
 
 /** 只有这些动作算「真实联系」——建日程/草稿不算 */
-const REAL_INTERACTION_TYPES = ['reached_out', 'mail_sent'];
+const REAL_INTERACTION_TYPES = ['reached_out', 'mail_sent', 'contact_record'];
 
 /** 旧职场类型兼容映射 */
 function normalizeCircle(contactType) {
