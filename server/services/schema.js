@@ -9,6 +9,9 @@ async function ensureSchema(pool) {
   await addColumnIfMissing(pool, 'events', 'mail_subject', 'VARCHAR(200) DEFAULT NULL');
   await addColumnIfMissing(pool, 'events', 'mail_body_override', 'TEXT DEFAULT NULL');
 
+  // 注册邮箱唯一：已有库幂等补索引；若已有重复邮箱则记录错误，避免静默失败
+  await ensureUniqueEmailIndex(pool);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS contacts (
       id            INT          PRIMARY KEY AUTO_INCREMENT,
@@ -69,6 +72,32 @@ async function addColumnIfMissing(pool, table, column, definition) {
   );
   if (rows.length === 0) {
     await pool.query(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
+/**
+ * 幂等为 users.email 加唯一索引。
+ * 若库中已有重复邮箱，ALTER 会失败 —— 记录错误而不是静默吞掉。
+ */
+async function ensureUniqueEmailIndex(pool) {
+  try {
+    const [indexes] = await pool.query(
+      `SELECT INDEX_NAME, NON_UNIQUE
+       FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME = 'users'
+         AND COLUMN_NAME = 'email'`
+    );
+    const hasUnique = indexes.some((row) => Number(row.NON_UNIQUE) === 0);
+    if (hasUnique) return;
+
+    await pool.query('ALTER TABLE users ADD UNIQUE INDEX uk_users_email (email)');
+    console.log('[Schema] Added UNIQUE index uk_users_email on users.email');
+  } catch (err) {
+    console.error(
+      '[Schema] Failed to add UNIQUE index on users.email（可能已有重复邮箱，请先清理）:',
+      err.message
+    );
   }
 }
 

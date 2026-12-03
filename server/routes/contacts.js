@@ -490,6 +490,15 @@ function validateContact(payload) {
     return { valid: false, message: '关注等级必须是「重点 / 普通 / 低」之一' };
   }
 
+  // DATE 列要求 YYYY-MM-DD；非法值在严格模式下会 500，非严格模式会被静默改写
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  if (payload.birthday && !dateRe.test(String(payload.birthday))) {
+    return { valid: false, message: '生日格式应为 YYYY-MM-DD' };
+  }
+  if (payload.onboard_date && !dateRe.test(String(payload.onboard_date))) {
+    return { valid: false, message: '相识日/纪念日格式应为 YYYY-MM-DD' };
+  }
+
   // 自定义阈值：可只填一个，但填了就必须是 1–365 的整数，且「高优先级」要大于「需关注」
   const w = payload.care_warn_days;
   const d = payload.care_danger_days;

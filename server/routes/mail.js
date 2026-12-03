@@ -126,7 +126,8 @@ router.post('/events/:id/send', mailLimiter, async (req, res) => {
     res.json({ success: true, message: `已发送给 ${event.contact_name || event.contact_email}` });
   } catch (err) {
     console.error('Send mail error:', err);
-    res.status(500).json({ success: false, message: err.message || '发送失败' });
+    // 对外只返回通用文案，避免泄漏数据库结构或内部路径
+    res.status(500).json({ success: false, message: '发送失败' });
   }
 });
 

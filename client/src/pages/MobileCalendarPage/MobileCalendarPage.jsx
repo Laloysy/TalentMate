@@ -294,7 +294,7 @@ function MobileCalendarPage() {
       {viewMode === 'agenda' && (
         <div className="px-4 pb-4">
           {grouped.length === 0 ? (
-            <EmptyBlock text="暂无关怀安排" hint="点右上角 ＋ 或右下角麦克风安排一次沟通" />
+            <EmptyBlock text="暂无关怀安排" hint="点右上角 ＋ 安排一次沟通" />
           ) : (
             grouped.map((group) => (
               <section key={group.date} className="mb-4">

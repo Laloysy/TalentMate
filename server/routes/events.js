@@ -119,6 +119,18 @@ router.post('/', async (req, res) => {
     // BUG-003：用户把「提前提醒」设成 0 分钟时，`reminder || 10` 会把 0 当成空值改存 10。
     const reminderValue = normalizeReminder(reminder, DEFAULT_REMINDER);
 
+    // 写入侧归属校验：禁止绑定不属于当前用户的联系人
+    let resolvedContactId = contactId || null;
+    if (resolvedContactId) {
+      const [owned] = await pool.query(
+        'SELECT id FROM contacts WHERE id = ? AND user_id = ?',
+        [resolvedContactId, req.user.id]
+      );
+      if (owned.length === 0) {
+        return res.status(400).json({ success: false, message: '联系人不存在或不属于当前用户' });
+      }
+    }
+
     await checkSchedule(pool, req.user.id, [{ title, startTime, endTime }], req.get('X-Schedule-Confirmation'));
     const [result] = await pool.query(
       `INSERT INTO events
@@ -130,7 +142,7 @@ router.post('/', async (req, res) => {
         startTime,
         endTime || null,
         reminderValue,
-        contactId || null,
+        resolvedContactId,
         eventType || 'general',
         mailStatus || 'none',
         mailSubject || null,
@@ -138,10 +150,10 @@ router.post('/', async (req, res) => {
       ]
     );
 
-    if (contactId) {
+    if (resolvedContactId) {
       await logInteraction(pool, {
         userId: req.user.id,
-        contactId,
+        contactId: resolvedContactId,
         eventId: result.insertId,
         actionType: 'event_created',
         title,
@@ -201,6 +213,17 @@ router.put('/:id', async (req, res) => {
     });
     if (!validation.valid) {
       return res.status(400).json({ success: false, message: validation.message });
+    }
+
+    // 写入侧归属校验：禁止绑定不属于当前用户的联系人
+    if (newContactId) {
+      const [owned] = await pool.query(
+        'SELECT id FROM contacts WHERE id = ? AND user_id = ?',
+        [newContactId, req.user.id]
+      );
+      if (owned.length === 0) {
+        return res.status(400).json({ success: false, message: '联系人不存在或不属于当前用户' });
+      }
     }
 
     // Generate intelligent feedback message (same logic as voice.js)

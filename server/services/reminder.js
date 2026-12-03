@@ -35,6 +35,8 @@ async function checkAndSendReminders() {
     const threshold = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
     console.log('[Reminder] Threshold:', threshold);
 
+    // 跳过已开始/过期日程，避免服务重启后对历史未提醒事件批量补发；
+    // 发送失败不标记 reminded，窗口内（start_time 仍未到）可重试。
     const [events] = await pool.query(`
       SELECT e.*, u.email, u.username,
              c.name AS contact_name, c.email AS contact_email
@@ -42,8 +44,9 @@ async function checkAndSendReminders() {
       JOIN users u ON e.user_id = u.id
       LEFT JOIN contacts c ON c.id = e.contact_id AND c.user_id = e.user_id
       WHERE e.reminded = 0
+        AND e.start_time >= ?
         AND DATE_SUB(e.start_time, INTERVAL e.reminder MINUTE) <= ?
-    `, [threshold]);
+    `, [threshold, threshold]);
 
     console.log(`[Reminder] Scan found ${events.length} event(s)`);
 
@@ -74,9 +77,7 @@ async function checkAndSendReminders() {
         await pool.query('UPDATE events SET reminded = 1 WHERE id = ?', [event.id]);
         console.log(`[Reminder] Processed event #${event.id}: "${event.title}" for user ${event.username}`);
       } catch (err) {
-        console.error(`[Reminder] 事件 #${event.id} 提醒失败（不再重试）：${err.message}`);
-        await pool.query('UPDATE events SET reminded = 1 WHERE id = ?', [event.id])
-          .catch((e2) => console.error('[Reminder] 标记失败状态时出错:', e2.message));
+        console.error(`[Reminder] 事件 #${event.id} 提醒失败（保留未提醒以便重试）：${err.message}`);
       }
     }
   } catch (err) {

@@ -144,12 +144,17 @@ async function parse(transcript) {
     parsed.events = parsed.events.map((ev) => {
       let { startTime, endTime, reminderMinutes } = ev;
 
-      if (!startTime || !isValidDateTime(startTime)) {
-        const fallback = new Date(now.getTime() + 60 * 60 * 1000);
-        startTime = formatDateTime(fallback);
+      if (!startTime) {
+        // 未给出时间：默认一小时后
+        startTime = formatDateTime(new Date(now.getTime() + 60 * 60 * 1000));
       } else if (!isValidDateTime(startTime)) {
+        // 非标准格式：先尝试 chrono-node 解析自然语言时间
         const chronoResult = chrono.parseDate(startTime, now);
-        if (chronoResult) startTime = formatDateTime(chronoResult);
+        if (chronoResult) {
+          startTime = formatDateTime(chronoResult);
+        } else {
+          startTime = formatDateTime(new Date(now.getTime() + 60 * 60 * 1000));
+        }
       }
 
       if (endTime && !isValidDateTime(endTime)) {

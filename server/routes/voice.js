@@ -1,6 +1,7 @@
 const { checkSchedule } = require('../services/scheduleConflicts');
 const express = require('express');
 const multer = require('multer');
+const fs = require('fs');
 const path = require('path');
 const authMiddleware = require('../middleware/auth');
 const asrService = require('../services/asr');
@@ -8,6 +9,18 @@ const intentParser = require('../services/intentParser');
 const pool = require('../db'); // to be created
 const { logInteraction } = require('../services/interactions');
 const { voiceLimiter } = require('../middleware/rateLimit');
+
+/** 删除 multer 落盘的临时音频；忽略已不存在的文件 */
+async function cleanupAudio(filePath) {
+  if (!filePath) return;
+  try {
+    await fs.promises.unlink(filePath);
+  } catch (err) {
+    if (err.code !== 'ENOENT') {
+      console.error('[Voice] 清理临时音频失败:', err.message);
+    }
+  }
+}
 
 const router = express.Router();
 
@@ -39,12 +52,11 @@ const upload = multer({
 // POST /api/voice/recognize - Full voice recognition pipeline
 // 语音识别消耗腾讯云 ASR + DeepSeek 额度，套用较严格的限流
 router.post('/recognize', voiceLimiter, upload.single('audio'), async (req, res) => {
+  const audioPath = req.file?.path;
   try {
     if (!req.file) {
       return res.status(400).json({ success: false, message: '未收到音频文件' });
     }
-
-    const audioPath = req.file.path;
 
     // Step 1: ASR - speech to text
     let transcript;
@@ -81,6 +93,8 @@ router.post('/recognize', voiceLimiter, upload.single('audio'), async (req, res)
   } catch (err) {
     console.error('Voice recognize error:', err);
     res.status(500).json({ success: false, message: '处理请求时出错，请稍后重试' });
+  } finally {
+    await cleanupAudio(audioPath);
   }
 });
 
